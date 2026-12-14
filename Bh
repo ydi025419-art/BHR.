@@ -1,0 +1,604 @@
+-- سكربت توصيل عرب سبين V17 (نزلة 0.1 ثانية فقط عند الدائرة + واجهة رينبو) | حقوق BHR
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local CoreGui = game:GetService("CoreGui")
+local UserInputService = game:GetService("UserInputService")
+local LocalPlayer = Players.LocalPlayer
+
+local env = (typeof(getgenv) == "function" and getgenv()) or _G
+if env.BHR_XmasCleanup then
+    pcall(env.BHR_XmasCleanup)
+end
+
+local Connections = {}
+local function Track(conn)
+    table.insert(Connections, conn)
+    return conn
+end
+
+local Config = {
+    Enabled = false,
+    OpenSpeed = 145,       -- سرعة قيادة ثابتة ما تفعل إلغاء التاكسي
+    WallSpeed = 105,       -- سرعة اختراق الجدران والبيوت
+    ApproachSpeed = 48,    -- سرعة التهدئة قبل الدائرة
+    ApproachDist = 34,     -- مسافة التهدئة
+    ExtraLift = 2.2,       -- رفعة الموتر فوق الأسفلت
+    CircleDipTime = 0.1    -- نزلة خفيفة 0.1 ثانية فقط عند الدائرة
+}
+
+if CoreGui:FindFirstChild("BHR_XmasAuto") then
+    CoreGui.BHR_XmasAuto:Destroy()
+end
+
+-- ==========================================
+-- واجهة BHR الرينبو القابلة للتحريك | حقوق BHR
+-- ==========================================
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "BHR_XmasAuto"
+ScreenGui.Parent = CoreGui
+ScreenGui.ResetOnSpawn = false
+
+local TopBar = Instance.new("Frame")
+TopBar.Size = UDim2.new(0, 196, 0, 40)
+TopBar.Position = UDim2.new(0.32, 0, 0.04, 0)
+TopBar.BackgroundColor3 = Color3.fromRGB(20, 24, 36)
+TopBar.Active = true
+TopBar.Parent = ScreenGui
+Instance.new("UICorner", TopBar).CornerRadius = UDim.new(0, 12)
+
+local barStroke = Instance.new("UIStroke", TopBar)
+barStroke.Thickness = 2.5
+
+local barGrad = Instance.new("UIGradient", barStroke)
+barGrad.Color = ColorSequence.new({
+    ColorSequenceKeypoint.new(0.00, Color3.fromRGB(255, 75, 110)),
+    ColorSequenceKeypoint.new(0.20, Color3.fromRGB(255, 180, 60)),
+    ColorSequenceKeypoint.new(0.40, Color3.fromRGB(90, 245, 140)),
+    ColorSequenceKeypoint.new(0.60, Color3.fromRGB(70, 200, 255)),
+    ColorSequenceKeypoint.new(0.80, Color3.fromRGB(165, 110, 255)),
+    ColorSequenceKeypoint.new(1.00, Color3.fromRGB(255, 75, 110))
+})
+
+do
+    local dragging, dragInput, dragStart, startPos
+    Track(TopBar.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            dragStart = input.Position
+            startPos = TopBar.Position
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then
+                    dragging = false
+                end
+            end)
+        end
+    end))
+    Track(TopBar.InputChanged:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+            dragInput = input
+        end
+    end))
+    Track(UserInputService.InputChanged:Connect(function(input)
+        if input == dragInput and dragging then
+            local delta = input.Position - dragStart
+            TopBar.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+        end
+    end))
+end
+
+local ToggleBtn = Instance.new("TextButton")
+ToggleBtn.Size = UDim2.new(0, 148, 1, 0)
+ToggleBtn.BackgroundColor3 = Color3.fromRGB(205, 55, 65)
+ToggleBtn.Text = "❄️ BHR: طافي"
+ToggleBtn.TextColor3 = Color3.new(1, 1, 1)
+ToggleBtn.Font = Enum.Font.GothamBold
+ToggleBtn.TextSize = 13
+ToggleBtn.Parent = TopBar
+Instance.new("UICorner", ToggleBtn).CornerRadius = UDim.new(0, 12)
+
+local SettingsBtn = Instance.new("TextButton")
+SettingsBtn.Size = UDim2.new(0, 44, 1, 0)
+SettingsBtn.Position = UDim2.new(1, -44, 0, 0)
+SettingsBtn.BackgroundTransparency = 1
+SettingsBtn.Text = "⚙️"
+SettingsBtn.TextSize = 16
+SettingsBtn.Parent = TopBar
+
+local SettingsFrame = Instance.new("Frame")
+SettingsFrame.Size = UDim2.new(0, 254, 0, 206)
+SettingsFrame.Position = UDim2.new(0, 0, 1, 6)
+SettingsFrame.BackgroundColor3 = Color3.fromRGB(18, 22, 34)
+SettingsFrame.BackgroundTransparency = 0.06
+SettingsFrame.Visible = false
+SettingsFrame.Parent = TopBar
+Instance.new("UICorner", SettingsFrame).CornerRadius = UDim.new(0, 14)
+
+local setStroke = Instance.new("UIStroke", SettingsFrame)
+setStroke.Thickness = 2.5
+
+local setGrad = Instance.new("UIGradient", setStroke)
+setGrad.Color = barGrad.Color
+
+local StatusLbl = Instance.new("TextLabel")
+StatusLbl.Size = UDim2.new(1, -16, 0, 24)
+StatusLbl.Position = UDim2.new(0, 8, 0, 8)
+StatusLbl.BackgroundTransparency = 1
+StatusLbl.Text = "🌈 جاهز للدعس | حقوق BHR"
+StatusLbl.TextColor3 = Color3.new(1, 1, 1)
+StatusLbl.Font = Enum.Font.GothamBold
+StatusLbl.TextSize = 12
+StatusLbl.Parent = SettingsFrame
+
+local function AddSettingRow(text, defaultVal, yPos, minVal, maxVal, onChange)
+    local row = Instance.new("Frame")
+    row.Size = UDim2.new(1, -16, 0, 32)
+    row.Position = UDim2.new(0, 8, 0, yPos)
+    row.BackgroundColor3 = Color3.fromRGB(12, 15, 25)
+    row.BackgroundTransparency = 0.25
+    row.Parent = SettingsFrame
+    Instance.new("UICorner", row).CornerRadius = UDim.new(0, 8)
+
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.new(0.66, 0, 1, 0)
+    lbl.Position = UDim2.new(0.31, 0, 0, 0)
+    lbl.BackgroundTransparency = 1
+    lbl.Text = text
+    lbl.TextColor3 = Color3.new(1, 1, 1)
+    lbl.Font = Enum.Font.GothamSemibold
+    lbl.TextSize = 11
+    lbl.TextXAlignment = Enum.TextXAlignment.Right
+    lbl.Parent = row
+
+    local box = Instance.new("TextBox")
+    box.Size = UDim2.new(0.28, 0, 0.76, 0)
+    box.Position = UDim2.new(0.03, 0, 0.12, 0)
+    box.BackgroundColor3 = Color3.fromRGB(242, 246, 255)
+    box.Text = tostring(defaultVal)
+    box.TextColor3 = Color3.fromRGB(18, 22, 34)
+    box.Font = Enum.Font.GothamBold
+    box.TextSize = 12
+    box.ClearTextOnFocus = false
+    box.Parent = row
+    Instance.new("UICorner", box).CornerRadius = UDim.new(0, 6)
+
+    Track(box.FocusLost:Connect(function()
+        local num = tonumber(box.Text)
+        if num then
+            num = math.clamp(num, minVal, maxVal)
+            box.Text = tostring(num)
+            onChange(num)
+        else
+            box.Text = tostring(defaultVal)
+        end
+    end))
+end
+
+AddSettingRow("سرعة الخط المفتوح:", Config.OpenSpeed, 38, 10, 400, function(v) Config.OpenSpeed = v end)
+AddSettingRow("سرعة اختراق الجدران:", Config.WallSpeed, 76, 10, 300, function(v) Config.WallSpeed = v end)
+AddSettingRow("رفعة الموتر فوق الشارع:", Config.ExtraLift, 114, 0.5, 25, function(v) Config.ExtraLift = v end)
+AddSettingRow("مدة النزلة بالدائرة (ث):", Config.CircleDipTime, 152, 0.05, 5, function(v) Config.CircleDipTime = v end)
+
+Track(SettingsBtn.MouseButton1Click:Connect(function()
+    SettingsFrame.Visible = not SettingsFrame.Visible
+end))
+
+Track(RunService.RenderStepped:Connect(function(dt)
+    local rot = (barGrad.Rotation + dt * 95) % 360
+    barGrad.Rotation = rot
+    setGrad.Rotation = rot
+end))
+
+-- ==========================================
+-- حماية الموتر والأرضية + اختراق الجدران
+-- ==========================================
+local ActiveVehicle = nil
+local SeatToBottomOffset = 3.5
+local VehicleParts = {}
+local OriginalState = {}
+local PhasedWorldParts = {}
+local DisabledScripts = {}
+
+local function RestoreWorldParts()
+    for part, wasCollide in pairs(PhasedWorldParts) do
+        if part and part.Parent then
+            part.CanCollide = wasCollide
+        end
+    end
+    table.clear(PhasedWorldParts)
+end
+
+local function RestoreVehicleState()
+    RestoreWorldParts()
+    for part, st in pairs(OriginalState) do
+        if part and part.Parent then
+            part.CanCollide = st.Collide
+            part.CanTouch = st.Touch
+        end
+    end
+    for scr, wasDisabled in pairs(DisabledScripts) do
+        if scr and scr.Parent then
+            scr.Disabled = wasDisabled
+        end
+    end
+    table.clear(DisabledScripts)
+
+    local char = LocalPlayer.Character
+    if char then
+        for _, p in ipairs(char:GetDescendants()) do
+            if p:IsA("BasePart") then
+                p.CanTouch = true
+                if p.Name == "HumanoidRootPart" then
+                    p.CanCollide = true
+                end
+            end
+        end
+    end
+end
+
+local function MeasureVehicleBottomOffset(vehicle, seat)
+    local minY = math.huge
+    for _, p in ipairs(vehicle:GetDescendants()) do
+        if p:IsA("BasePart") and p.Transparency < 0.95 then
+            local bottomY = p.Position.Y - (p.Size.Y * 0.5)
+            if bottomY < minY then
+                minY = bottomY
+            end
+        end
+    end
+    if minY < math.huge then
+        return math.clamp(seat.Position.Y - minY, 2.2, 8.5)
+    end
+    return 3.5
+end
+
+local function SetupVehicle(vehicle, seat)
+    if vehicle ~= ActiveVehicle then
+        RestoreVehicleState()
+        table.clear(VehicleParts)
+        table.clear(OriginalState)
+        ActiveVehicle = vehicle
+        SeatToBottomOffset = MeasureVehicleBottomOffset(vehicle, seat)
+
+        if vehicle then
+            for _, obj in ipairs(vehicle:GetDescendants()) do
+                if obj:IsA("BasePart") then
+                    table.insert(VehicleParts, obj)
+                    OriginalState[obj] = { Collide = obj.CanCollide, Touch = obj.CanTouch }
+                elseif obj:IsA("LocalScript") or obj:IsA("Script") then
+                    local n = obj.Name:lower()
+                    if n:find("damage") or n:find("crash") or n:find("break") or n:find("collision") or n:find("health") then
+                        DisabledScripts[obj] = obj.Disabled
+                        obj.Disabled = true
+                    end
+                end
+            end
+        end
+    end
+end
+
+local OverlapParam = OverlapParams.new()
+OverlapParam.FilterType = Enum.RaycastFilterType.Exclude
+
+local function PhaseWallsOnly(vehicle, centerPos, groundY)
+    if not vehicle then return false end
+    OverlapParam.FilterDescendantsInstances = {vehicle, LocalPlayer.Character}
+
+    local boxCenter = Vector3.new(centerPos.X, groundY + 13.8, centerPos.Z)
+    local nearbyParts = workspace:GetPartBoundsInBox(CFrame.new(boxCenter), Vector3.new(48, 26, 48), OverlapParam)
+    local hitWall = false
+
+    for i = 1, #nearbyParts do
+        local p = nearbyParts[i]
+        if p and p:IsA("BasePart") and p.CanCollide then
+            local topY = p.Position.Y + (p.Size.Y * 0.5)
+            if topY > groundY + 0.9 then
+                if PhasedWorldParts[p] == nil then
+                    PhasedWorldParts[p] = true
+                end
+                p.CanCollide = false
+                hitWall = true
+            end
+        end
+    end
+
+    for part, _ in pairs(PhasedWorldParts) do
+        if not part or not part.Parent then
+            PhasedWorldParts[part] = nil
+        elseif (part.Position - centerPos).Magnitude > 90 then
+            part.CanCollide = true
+            PhasedWorldParts[part] = nil
+        end
+    end
+
+    return hitWall
+end
+
+Track(RunService.Stepped:Connect(function()
+    if not Config.Enabled or not ActiveVehicle then return end
+
+    for i = 1, #VehicleParts do
+        local p = VehicleParts[i]
+        if p and p.Parent then
+            p.CanCollide = false
+            p.CanTouch = false
+            p.AssemblyLinearVelocity = Vector3.zero
+            p.AssemblyAngularVelocity = Vector3.zero
+        end
+    end
+
+    local char = LocalPlayer.Character
+    if char then
+        for _, p in ipairs(char:GetDescendants()) do
+            if p:IsA("BasePart") then
+                p.CanCollide = false
+                p.CanTouch = false
+            end
+        end
+    end
+end))
+
+local function GetVehicleAndSeat()
+    local char = LocalPlayer.Character
+    if not char then return nil, nil end
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if hum and hum.SeatPart then
+        local seat = hum.SeatPart
+        local model = seat:FindFirstAncestorOfClass("Model")
+        if model and model ~= char then
+            return model, seat
+        end
+    end
+    return nil, nil
+end
+
+local function SetEnabled(state)
+    Config.Enabled = state
+    if Config.Enabled then
+        ToggleBtn.Text = "❄️ BHR: شغال"
+        ToggleBtn.BackgroundColor3 = Color3.fromRGB(30, 155, 85)
+    else
+        ToggleBtn.Text = "❄️ BHR: طافي"
+        ToggleBtn.BackgroundColor3 = Color3.fromRGB(205, 55, 65)
+        RestoreVehicleState()
+        ActiveVehicle = nil
+        StatusLbl.Text = "🎄 طافي الحين | حقوق BHR"
+    end
+end
+
+Track(ToggleBtn.MouseButton1Click:Connect(function()
+    SetEnabled(not Config.Enabled)
+end))
+
+Track(UserInputService.InputBegan:Connect(function(input, gp)
+    if not gp and input.KeyCode == Enum.KeyCode.F4 then
+        SetEnabled(not Config.Enabled)
+    end
+end))
+
+-- ==========================================
+-- رصد الوجهة وتحديثها بين النقلات
+-- ==========================================
+local CachedBeam = nil
+local CachedCircle = nil
+local LastTargetPos = nil
+local LastScan = 0
+local CircleEnterTime = nil
+
+local function ResetLegState()
+    CachedBeam = nil
+    CachedCircle = nil
+    LastScan = 0
+    CircleEnterTime = nil
+end
+
+local function IsDeliveryYellow(c)
+    local h, s, v = c:ToHSV()
+    return (h >= 0.08 and h <= 0.18 and s >= 0.55 and v >= 0.6)
+end
+
+local function ScanTargets(myPos)
+    local foundBeam = nil
+    local foundBeamEnd = nil
+    local minBeamAttachDist = 35
+
+    local foundCircle = nil
+    local bestCircleDist = math.huge
+
+    for _, obj in ipairs(workspace:GetDescendants()) do
+        if obj:IsA("Beam") and obj.Enabled and obj.Attachment0 and obj.Attachment1 then
+            local p0 = obj.Attachment0.WorldPosition
+            local p1 = obj.Attachment1.WorldPosition
+            local d0 = (p0 - myPos).Magnitude
+            local d1 = (p1 - myPos).Magnitude
+
+            if d0 < minBeamAttachDist and d1 > 3 then
+                minBeamAttachDist = d0
+                foundBeam = obj
+                foundBeamEnd = p1
+            elseif d1 < minBeamAttachDist and d0 > 3 then
+                minBeamAttachDist = d1
+                foundBeam = obj
+                foundBeamEnd = p0
+            end
+        elseif obj:IsA("BasePart") and obj.Transparency < 0.92 then
+            if obj.Size.X >= 6 and obj.Size.Z >= 6 and obj.Size.Y <= 4 and IsDeliveryYellow(obj.Color) then
+                local hasTouch = obj:FindFirstChildOfClass("TouchTransmitter") ~= nil
+                local dist = (obj.Position - myPos).Magnitude
+                if hasTouch and dist < bestCircleDist then
+                    bestCircleDist = dist
+                    foundCircle = obj
+                end
+            end
+        end
+    end
+
+    CachedBeam = foundBeam
+    CachedCircle = foundCircle
+
+    if foundBeamEnd then
+        if foundCircle and (foundCircle.Position - foundBeamEnd).Magnitude < 18 then
+            return foundCircle.Position, foundCircle
+        end
+        return foundBeamEnd, foundCircle
+    elseif foundCircle then
+        return foundCircle.Position, foundCircle
+    end
+
+    return nil, nil
+end
+
+local function GetTarget(myPos)
+    if CachedCircle and (not CachedCircle.Parent or CachedCircle.Transparency >= 0.92) then
+        ResetLegState()
+    end
+
+    if CachedBeam and CachedBeam.Parent and CachedBeam.Enabled then
+        local a0, a1 = CachedBeam.Attachment0, CachedBeam.Attachment1
+        if a0 and a1 then
+            local p0, p1 = a0.WorldPosition, a1.WorldPosition
+            if (p0 - myPos).Magnitude < 40 and (p1 - myPos).Magnitude > 2 then
+                return (CachedCircle and CachedCircle.Parent and (CachedCircle.Position - p1).Magnitude < 18) and CachedCircle.Position or p1, CachedCircle
+            elseif (p1 - myPos).Magnitude < 40 and (p0 - myPos).Magnitude > 2 then
+                return (CachedCircle and CachedCircle.Parent and (CachedCircle.Position - p0).Magnitude < 18) and CachedCircle.Position or p0, CachedCircle
+            end
+        end
+    end
+
+    if CachedCircle and CachedCircle.Parent and CachedCircle.Transparency < 0.92 then
+        return CachedCircle.Position, CachedCircle
+    end
+
+    if tick() - LastScan >= 0.2 then
+        LastScan = tick()
+        return ScanTargets(myPos)
+    end
+    return nil, nil
+end
+
+-- ==========================================
+-- حلقة القيادة: نزلة 0.1 ثانية فقط عند الدائرة بدون هبوط كثير
+-- ==========================================
+local LastTouchTick = 0
+
+Track(RunService.Heartbeat:Connect(function(dt)
+    if not Config.Enabled then return end
+
+    local vehicle, seat = GetVehicleAndSeat()
+    if not (vehicle and seat) then
+        RestoreVehicleState()
+        ActiveVehicle = nil
+        LastTargetPos = nil
+        CircleEnterTime = nil
+        StatusLbl.Text = "اركب الموتر وابدأ | حقوق BHR"
+        return
+    end
+
+    SetupVehicle(vehicle, seat)
+
+    local seatPos = seat.Position
+    local targetPos, targetCircle = GetTarget(seatPos)
+
+    if not targetPos then
+        LastTargetPos = nil
+        CircleEnterTime = nil
+        StatusLbl.Text = "ننتظر النقلة الجاية | حقوق BHR"
+        return
+    end
+
+    if LastTargetPos and (targetPos - LastTargetPos).Magnitude > 25 then
+        ResetLegState()
+    end
+    LastTargetPos = targetPos
+
+    local rayParams = RaycastParams.new()
+    rayParams.FilterType = Enum.RaycastFilterType.Exclude
+    rayParams.FilterDescendantsInstances = {vehicle, LocalPlayer.Character, targetCircle}
+
+    local underHit = workspace:Raycast(Vector3.new(seatPos.X, seatPos.Y + 6, seatPos.Z), Vector3.new(0, -35, 0), rayParams)
+    local targetHit = workspace:Raycast(Vector3.new(targetPos.X, targetPos.Y + 8, targetPos.Z), Vector3.new(0, -35, 0), rayParams)
+
+    local groundY = targetPos.Y
+    if underHit and math.abs(underHit.Position.Y - targetPos.Y) <= 12 then
+        groundY = underHit.Position.Y
+    end
+    if targetHit and math.abs(targetHit.Position.Y - targetPos.Y) <= 8 then
+        groundY = math.max(groundY, targetHit.Position.Y)
+    end
+
+    local inWall = PhaseWallsOnly(vehicle, seatPos, groundY)
+
+    local flatDiff = Vector3.new(targetPos.X - seatPos.X, 0, targetPos.Z - seatPos.Z)
+    local dist = flatDiff.Magnitude
+
+    -- إبقاء الرفعة قريبة من ExtraLift حتى لا ينزل الموتر كثير عند الاقتراب
+    local activeLift = Config.ExtraLift
+    if dist < 12 then
+        local alpha = math.clamp((dist - 4.5) / 7.5, 0, 1)
+        activeLift = (Config.ExtraLift * 0.85) + (Config.ExtraLift * 0.15) * alpha
+    end
+
+    local minSafeSeatY = groundY + SeatToBottomOffset + activeLift
+    local nextY = math.max(minSafeSeatY, seatPos.Y + (minSafeSeatY - seatPos.Y) * math.clamp(dt * 15, 0, 1))
+
+    local lookDir = dist > 1 and flatDiff.Unit or Vector3.new(seat.CFrame.LookVector.X, 0, seat.CFrame.LookVector.Z).Unit
+    if lookDir.Magnitude < 0.01 then lookDir = Vector3.new(0, 0, -1) end
+
+    if dist > 4.5 then
+        CircleEnterTime = nil
+        local speed = Config.OpenSpeed
+        if dist <= Config.ApproachDist then
+            speed = Config.ApproachSpeed
+            StatusLbl.Text = "قربنا للدائرة (" .. math.floor(dist) .. "m) | BHR"
+        elseif inWall then
+            speed = Config.WallSpeed
+            StatusLbl.Text = "اختراق جدران (" .. speed .. ") | BHR"
+        else
+            StatusLbl.Text = "دعس (" .. speed .. ") | حقوق BHR"
+        end
+
+        local stepDist = math.min(speed * dt, dist)
+        local nextPos = Vector3.new(seatPos.X + lookDir.X * stepDist, nextY, seatPos.Z + lookDir.Z * stepDist)
+        local targetSeatCF = CFrame.lookAt(nextPos, nextPos + lookDir, Vector3.yAxis)
+
+        local seatOffset = vehicle:GetPivot():ToObjectSpace(seat.CFrame)
+        vehicle:PivotTo(targetSeatCF * seatOffset:Inverse())
+    else
+        if not CircleEnterTime then
+            CircleEnterTime = tick()
+        end
+        local elapsed = tick() - CircleEnterTime
+
+        -- نزلة بسيطة جداً لمدة 0.1 ثانية فقط ثم يثبت أعلى بدون نزول كثير
+        local dipLift = (elapsed <= Config.CircleDipTime) and (Config.ExtraLift * 0.65) or Config.ExtraLift
+        local stopSeatY = math.max(groundY, targetPos.Y) + SeatToBottomOffset + dipLift
+        local stayPos = Vector3.new(targetPos.X, stopSeatY, targetPos.Z)
+        local stayCF = CFrame.lookAt(stayPos, stayPos + lookDir, Vector3.yAxis)
+        local seatOffset = vehicle:GetPivot():ToObjectSpace(seat.CFrame)
+        vehicle:PivotTo(stayCF * seatOffset:Inverse())
+
+        StatusLbl.Text = "ثابت بالدائرة | حقوق BHR"
+
+        if targetCircle and targetCircle:IsA("BasePart") and typeof(firetouchinterest) == "function" then
+            if tick() - LastTouchTick >= 0.1 then
+                LastTouchTick = tick()
+                local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+                pcall(function()
+                    if hrp then
+                        firetouchinterest(hrp, targetCircle, 0)
+                        firetouchinterest(hrp, targetCircle, 1)
+                    end
+                    firetouchinterest(seat, targetCircle, 0)
+                    firetouchinterest(seat, targetCircle, 1)
+                end)
+            end
+        end
+    end
+end))
+
+env.BHR_XmasCleanup = function()
+    RestoreVehicleState()
+    for _, c in ipairs(Connections) do
+        pcall(function() c:Disconnect() end)
+    end
+    table.clear(Connections)
+end
